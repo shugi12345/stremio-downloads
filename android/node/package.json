@@ -6,6 +6,7 @@
     "build": "esbuild main.mjs --bundle --platform=node --target=node18 --format=esm --outfile=../app/src/main/assets/node/main.mjs --alias:webrtc-polyfill=./no-webrtc.mjs --external:utp-native --external:bufferutil --external:utf-8-validate --banner:js=\"import{createRequire as __cr}from'node:module';import{fileURLToPath as __fu}from'node:url';import{dirname as __dn}from'node:path';const require=__cr(import.meta.url);const __filename=__fu(import.meta.url);const __dirname=__dn(__filename);\""
   },
   "dependencies": {
+    "franc-min": "^6.2.0",
     "webtorrent": "2.8.5"
   },
   "devDependencies": {

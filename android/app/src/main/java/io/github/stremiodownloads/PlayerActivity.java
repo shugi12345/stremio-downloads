@@ -1,6 +1,7 @@
 package io.github.stremiodownloads;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -20,18 +21,25 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -45,6 +53,8 @@ public class PlayerActivity extends Activity {
     private String id;
     private String url;
     private boolean warned = false;
+    /** Track number to language, for subtitles inside the video that don't say what they are. */
+    private volatile JSONObject detected = new JSONObject();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -63,16 +73,14 @@ public class PlayerActivity extends Activity {
             JSONArray langs = request.getJSONArray("langs");
             for (int i = 0; i < langs.length(); i++) languages.add(langs.getString(i));
             JSONArray list = request.getJSONArray("subtitles");
-            Map<String, Integer> counts = new HashMap<>();
             for (int i = 0; i < list.length(); i++) {
                 JSONObject subtitle = list.getJSONObject(i);
                 String lang = subtitle.getString("lang");
-                int number = counts.merge(lang, 1, Integer::sum);
                 String address = subtitle.getString("url");
                 String path = String.valueOf(Uri.parse(address).getPath()).toLowerCase();
                 String type = path.endsWith(".vtt") ? MimeTypes.TEXT_VTT : path.endsWith(".ass") || path.endsWith(".ssa") ? MimeTypes.TEXT_SSA : MimeTypes.APPLICATION_SUBRIP;
                 subtitles.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(address))
-                    .setMimeType(type).setLanguage(lang).setLabel(subtitle.getString("label") + " " + number).setId("saved" + i).build());
+                    .setMimeType(type).setLanguage(lang).setLabel(subtitle.getString("label")).setId("saved" + i).build());
             }
         } catch (JSONException error) {
             finish();
@@ -131,9 +139,77 @@ public class PlayerActivity extends Activity {
             }
         });
         view.setPlayer(player);
+        // The player's own list calls every track without a language "Unknown (und)".
+        view.findViewById(androidx.media3.ui.R.id.exo_subtitle).setOnClickListener((button) -> chooseSubtitle());
+        if (url.startsWith(NodeService.ORIGIN + "/files/")) new Thread(this::detectLanguages, "languages").start();
         player.setMediaItem(new MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles).build(), positions.getLong(id, 0));
         player.prepare();
         player.play();
+    }
+
+    private void detectLanguages() {
+        try {
+            HttpURLConnection connection = (HttpURLConnection) new URL(url.replace("/files/", "/api/tracks/")).openConnection();
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(30000);
+            try (InputStream input = connection.getInputStream()) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096];
+                for (int size; (size = input.read(buffer)) > 0; ) bytes.write(buffer, 0, size);
+                detected = new JSONObject(bytes.toString("UTF-8"));
+            }
+        } catch (Exception error) {
+            // The list shows "Subtitles" instead of a language.
+        }
+    }
+
+    private String subtitleName(Format format) {
+        String id = String.valueOf(format.id); // "0:3": track 3 of the video. "1:saved0": the first saved subtitle.
+        String label = format.label == null ? "" : format.label.trim();
+        if (id.contains("saved") && !label.isEmpty()) return label;
+        String language = format.language;
+        if (language == null || language.isEmpty() || language.equals(C.LANGUAGE_UNDETERMINED)) {
+            language = detected.optString(id.substring(id.lastIndexOf(':') + 1));
+        }
+        String name = "";
+        if (!language.isEmpty()) {
+            // In the language itself, like the saved ones.
+            Locale locale = Locale.forLanguageTag(language);
+            name = locale.getDisplayName(locale);
+            if (!name.isEmpty()) name = name.substring(0, 1).toUpperCase(locale) + name.substring(1);
+        }
+        if (name.isEmpty()) return label.isEmpty() ? "Subtitles" : label;
+        return label.isEmpty() || label.equalsIgnoreCase(name) ? name : name + " · " + label;
+    }
+
+    private void chooseSubtitle() {
+        List<String> names = new ArrayList<>();
+        List<TrackSelectionOverride> tracks = new ArrayList<>();
+        Map<String, Integer> counts = new HashMap<>();
+        names.add("Off");
+        tracks.add(null);
+        int current = 0;
+        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSupported(i)) continue;
+                if (group.isTrackSelected(i)) current = names.size();
+                String name = subtitleName(group.getTrackFormat(i));
+                int number = counts.merge(name, 1, Integer::sum);
+                names.add(number == 1 ? name : name + " " + number);
+                tracks.add(new TrackSelectionOverride(group.getMediaTrackGroup(), i));
+            }
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setSingleChoiceItems(names.toArray(new String[0]), current, (dialog, choice) -> {
+                TrackSelectionOverride track = tracks.get(choice);
+                androidx.media3.common.TrackSelectionParameters.Builder parameters = player.getTrackSelectionParameters().buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, track == null);
+                if (track != null) parameters.addOverride(track);
+                player.setTrackSelectionParameters(parameters.build());
+                dialog.dismiss();
+            })
+            .show();
     }
 
     /** Works while this app is running, because the file is served from it. */

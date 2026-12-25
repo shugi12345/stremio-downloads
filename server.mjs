@@ -55,13 +55,16 @@ export const videoExt = (hints, contentType) => {
     return Object.keys(MIME).find((ext) => VIDEO_EXT.includes(ext) && MIME[ext] === contentType) ?? 'mkv';
 };
 
-export const pickSubtitles = (subtitles, langs) => {
-    const wanted = new Set(langs.map((lang) => String(lang).toLowerCase()));
+// Addons disagree on how to write a language: "heb", "he-IL", "Hebrew", "Hebrew (SDH)". langNames maps names to codes.
+export const pickSubtitles = (subtitles, langs, langNames = {}) => {
+    const wanted = new Map([...Object.entries(langNames), ...langs.map((lang) => [lang, lang])].map(([name, code]) => [name.toLowerCase(), code]));
     const seen = new Set();
-    return subtitles.filter(({ url, lang }) => {
-        if (!isHttp(url) || !wanted.has(String(lang).toLowerCase()) || seen.has(url)) return false;
-        seen.add(url);
-        return true;
+    return subtitles.flatMap((subtitle) => {
+        const name = String(subtitle?.lang).toLowerCase().trim();
+        const lang = wanted.get(name) ?? wanted.get(name.split(/[^\p{L}\p{M}]+/u).find(Boolean));
+        if (!lang || !isHttp(subtitle.url) || seen.has(subtitle.url)) return [];
+        seen.add(subtitle.url);
+        return [{ ...subtitle, lang }];
     });
 };
 
@@ -76,6 +79,7 @@ const isHttp = (url) => {
 // ---------- state ----------
 let items = [];
 let torrents = null; // set on Android, where Stremio's own streaming server isn't available
+let trackLanguages = null; // set on Android, whose player shows the subtitles inside a video by language
 const active = new Map(); // id -> AbortController
 let writing = Promise.resolve();
 
@@ -131,20 +135,30 @@ const saveSmall = async (url, file) => {
 const addonUrl = (transportUrl, resource, type, id) =>
     transportUrl.replace(/\/manifest\.json$/, `/${resource}/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`);
 
-const listSubtitles = async (type, videoId, { subtitleAddons, subtitles, langs }) => {
+const listSubtitles = async (type, videoId, { subtitleAddons, subtitles, langs, langNames, filename, videoSize }) => {
+    // Stremio tells addons which file is playing, and some only answer when they know it.
+    const extra = [filename && `filename=${encodeURIComponent(filename)}`, videoSize && `videoSize=${videoSize}`].filter(Boolean).join('&');
     const lists = await Promise.all(subtitleAddons.map(async (transportUrl) => {
+        const plain = addonUrl(transportUrl, 'subtitles', type, videoId);
         try {
-            return (await (await fetchOk(addonUrl(transportUrl, 'subtitles', type, videoId))).json()).subtitles ?? [];
+            const response = extra ? await fetchOk(plain.replace(/\.json$/, `/${extra}.json`)).catch(() => fetchOk(plain)) : await fetchOk(plain);
+            return (await response.json()).subtitles ?? [];
         } catch (error) {
             console.error('subtitles list:', error.message);
             return null;
         }
     }));
-    return { wanted: pickSubtitles([...subtitles, ...lists.flatMap((list) => list ?? [])], langs), failures: lists.filter((list) => list === null).length };
+    return { wanted: pickSubtitles([...subtitles, ...lists.flatMap((list) => list ?? [])], langs, langNames), failures: lists.filter((list) => list === null).length };
 };
 
 // Art and subtitles. A missing extra never fails the video itself.
-const fetchExtras = async (item) => {
+const fetching = new Map(); // item -> its running fetch, so pressing the button twice can't save everything twice
+const fetchExtras = (item) => {
+    if (!fetching.has(item)) fetching.set(item, saveExtras(item).finally(() => fetching.delete(item)));
+    return fetching.get(item);
+};
+
+const saveExtras = async (item) => {
     const metaFile = at(item, 'meta.json');
     const meta = JSON.parse(await fsp.readFile(metaFile, 'utf8'));
     const video = (meta.videos ?? []).find(({ id }) => id === item.videoId);
@@ -155,7 +169,7 @@ const fetchExtras = async (item) => {
         await saveSmall(url, at(item, 'art', name)).catch((error) => console.error(`art ${name}:`, error.message));
     }));
 
-    const { wanted, failures } = await listSubtitles(item.type, item.videoId, item.request);
+    const { wanted, failures } = await listSubtitles(item.type, item.videoId, { ...item.request, videoSize: item.status === 'done' ? item.total : 0 });
     let failed = failures;
     let number = item.subtitles.length;
     for (const { url, lang } of wanted) {
@@ -301,6 +315,7 @@ const remove = async (item) => {
 };
 
 const strings = (value) => Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : [];
+const names = (value) => Object.fromEntries(Object.entries(value ?? {}).filter(([, code]) => typeof code === 'string'));
 
 const add = async (body) => {
     const { type, metaId, videoId, url, metaTransportUrl } = body;
@@ -341,7 +356,7 @@ const add = async (body) => {
         subtitles: [], extras: 'pending',
         request: {
             url, filename: typeof body.filename === 'string' ? body.filename : null,
-            subtitleAddons: strings(body.subtitleAddons).filter(isHttp), langs: strings(body.langs),
+            subtitleAddons: strings(body.subtitleAddons).filter(isHttp), langs: strings(body.langs), langNames: names(body.langNames),
             subtitles: Array.isArray(body.subtitles) ? body.subtitles.filter((subtitle) => subtitle && typeof subtitle === 'object') : [],
         },
     };
@@ -479,8 +494,9 @@ const handle = async (request, response) => {
         if (request.method === 'POST' && action === 'subtitles') {
             // Languages can change after a video was saved: fetch what is missing and keep the rest.
             if (item.status !== 'done') throw new HttpError(409, 'Wait until the download has finished');
-            const { subtitleAddons, langs } = await readJson(request);
-            Object.assign(item.request, { subtitleAddons: strings(subtitleAddons).filter(isHttp), langs: strings(langs) });
+            const { subtitleAddons, langs, langNames } = await readJson(request);
+            Object.assign(item.request, { subtitleAddons: strings(subtitleAddons).filter(isHttp), langs: strings(langs), langNames: names(langNames) });
+            await fetching.get(item); // one with the old languages may still be running
             await fetchExtras(item);
             return json(present(item));
         }
@@ -493,9 +509,9 @@ const handle = async (request, response) => {
         }
     }
     if (pathname === '/api/subtitles' && request.method === 'POST') {
-        const { type, videoId, subtitleAddons, langs, subtitles } = await readJson(request);
+        const { type, videoId, subtitleAddons, langs, langNames, filename, subtitles } = await readJson(request);
         if (typeof type !== 'string' || typeof videoId !== 'string') throw new HttpError(400, 'type and videoId are required');
-        const { wanted } = await listSubtitles(type, videoId, { subtitleAddons: strings(subtitleAddons).filter(isHttp), langs: strings(langs), subtitles: Array.isArray(subtitles) ? subtitles : [] });
+        const { wanted } = await listSubtitles(type, videoId, { subtitleAddons: strings(subtitleAddons).filter(isHttp), langs: strings(langs), langNames: names(langNames), filename: typeof filename === 'string' ? filename : null, subtitles: Array.isArray(subtitles) ? subtitles : [] });
         return json({ subtitles: wanted.map(({ lang, url }) => ({ lang, url })) });
     }
     if (await torrents?.handle(request, response, pathname, json)) return;
@@ -507,12 +523,14 @@ const handle = async (request, response) => {
     if (pathname === '/manifest.json') {
         return json({ id: 'local.stremio.downloads', version: '1.0.0', name: 'Downloads', description: 'Files saved on this device', resources: ['meta', 'stream'], types: ['movie', 'series'], catalogs: [] });
     }
+    if (pathname.startsWith('/api/tracks/')) return json(await trackLanguages?.(inside(ROOT, pathname.slice(12))) ?? {});
     if (pathname.startsWith('/files/')) return sendFile(request, response, inside(ROOT, pathname.slice(7)));
     return sendFile(request, response, inside(WEB, pathname === '/' ? 'index.html' : pathname.slice(1)), { 'Cache-Control': 'no-cache' });
 };
 
 export const start = async (options = {}) => {
     torrents = options.torrents ?? null;
+    trackLanguages = options.trackLanguages ?? null;
     await load();
     const server = http.createServer((request, response) => {
         handle(request, response).catch((error) => {

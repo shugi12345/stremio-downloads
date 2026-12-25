@@ -18,10 +18,12 @@ const source = http.createServer((request, response) => {
     const base = 'http://127.0.0.1:18472';
     if (request.url.startsWith('/meta/')) return json({ meta: { id: 'tt1', type: 'series', name: 'Show: One', releaseInfo: '2020-', poster: `${base}/p.png`, background: `${base}/p.png`,
         videos: [{ id: 'tt1:1:2', season: 1, episode: 2, title: 'Second', thumbnail: `${base}/p.png` }, { id: 'tt1:1:3', season: 1, episode: 3, title: 'Third' }] } });
+    // An addon that writes names instead of codes, and only answers when it knows the file.
+    if (request.url.startsWith('/picky/subtitles/')) return request.url.includes('/filename=My%20Show.mkv') ? json({ subtitles: [{ lang: 'Hebrew (SDH)', url: `${base}/h1` }, { lang: 'iw', url: `${base}/h2` }, { lang: 'he-IL', url: `${base}/h3` }, { lang: 'Spanish', url: `${base}/s1` }] }) : json({ subtitles: [] });
     if (request.url.startsWith('/subtitles/')) return json({ subtitles: [{ id: '1', lang: 'eng', url: `${base}/a` }, { id: '2', lang: 'spa', url: `${base}/b` }] });
     if (request.url === '/p.png') return response.end(Buffer.from('\x89PNG fake image', 'latin1'));
     if (request.url === '/page') return response.setHeader('Content-Type', 'text/html').end('<html>');
-    if (request.url === '/gone') return response.writeHead(404).end();
+    if (request.url === '/gone' || request.url.startsWith('/broken/')) return response.writeHead(404).end();
     if (request.url.startsWith('/video.mp4')) {
         seen.push(request.headers.range ?? null);
         const from = Number(/bytes=(\d+)-/.exec(request.headers.range ?? '')?.[1] ?? 0);
@@ -96,6 +98,19 @@ test('another version is kept next to the first', async () => {
     assert.equal((await (await post(request)).json()).status, 'done', 'the same version is not downloaded twice');
     const files = fs.readdirSync(path.join(root, 'Show One (2020)')).filter((name) => name.endsWith('.mp4'));
     assert.deepEqual(files.sort(), ['S01E02 Second (2).mp4', 'S01E02 Second.mp4']);
+});
+
+test('every addon is asked, however it writes the language, and pressing twice saves nothing twice', async () => {
+    const addon = (name) => `http://127.0.0.1:18472${name}/manifest.json`;
+    const langNames = { Hebrew: 'heb', 'עברית': 'heb', iw: 'heb' };
+    const { id } = await (await post({ ...request, url: 'http://127.0.0.1:18472/video.mp4?v=3', filename: 'My Show.mkv', langs: ['fre'] })).json();
+    await settle(id, 'done');
+    const again = () => fetch(`${api}/api/downloads/${id}/subtitles`, { method: 'POST', body: JSON.stringify({ subtitleAddons: [addon(''), addon('/picky'), addon('/broken')], langs: ['heb', 'he', 'eng'], langNames }) });
+    const [first, second] = await Promise.all([again(), again()]);
+    assert.deepEqual((await first.json()).subtitleLangs, ['eng', 'heb', 'heb', 'he']);
+    const item = await second.json();
+    assert.deepEqual(item.subtitleLangs, ['eng', 'heb', 'heb', 'he']);
+    assert.equal(new Set(item.stream.subtitles.map(({ url }) => url)).size, 4);
 });
 
 test('bad sources fail clearly', async () => {

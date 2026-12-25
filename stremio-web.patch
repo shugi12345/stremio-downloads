@@ -1,7 +1,7 @@
-From 04367b89859733eb3c51079f86127ec684e3deb1 Mon Sep 17 00:00:00 2001
+From 09ddf2878bdee57649f1b3a1a8a94a6285bcbcd7 Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 22:01:05 +0200
-Subject: [PATCH 1/2] Add local downloads: button on streams, Downloads page
+Subject: [PATCH 1/3] Add local downloads: button on streams, Downloads page
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
@@ -32,7 +32,7 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  create mode 100644 src/routes/Offline/index.ts
 
 diff --git a/src/App/App.js b/src/App/App.js
-index b23a7b5..28e569c 100644
+index b23a7b579..28e569cbe 100644
 --- a/src/App/App.js
 +++ b/src/App/App.js
 @@ -22,7 +22,7 @@ const { default: useInterfaceScale } = require('./useInterfaceScale');
@@ -46,7 +46,7 @@ index b23a7b5..28e569c 100644
      const now = useNow(true, 60000);
 diff --git a/src/common/useOfflineDownloads.ts b/src/common/useOfflineDownloads.ts
 new file mode 100644
-index 0000000..58e78e8
+index 000000000..58e78e892
 --- /dev/null
 +++ b/src/common/useOfflineDownloads.ts
 @@ -0,0 +1,207 @@
@@ -258,7 +258,7 @@ index 0000000..58e78e8
 +export { android, playOnAndroid, describeSubtitles, getProgress, isActive };
 +export default useOfflineDownloads;
 diff --git a/src/components/FloatingNavBar/FloatingNavBarContainer.tsx b/src/components/FloatingNavBar/FloatingNavBarContainer.tsx
-index d5166a7..cfab1e7 100644
+index d5166a74f..cfab1e7b4 100644
 --- a/src/components/FloatingNavBar/FloatingNavBarContainer.tsx
 +++ b/src/components/FloatingNavBar/FloatingNavBarContainer.tsx
 @@ -11,6 +11,7 @@ const TABS = [
@@ -279,7 +279,7 @@ index d5166a7..cfab1e7 100644
  
  const SIMPLIFIED_ROUTES = new Set(['profiles']);
 diff --git a/src/components/MainNavBars/MainNavBars.tsx b/src/components/MainNavBars/MainNavBars.tsx
-index e40e2b4..97c4b6b 100644
+index e40e2b46d..97c4b6b3a 100644
 --- a/src/components/MainNavBars/MainNavBars.tsx
 +++ b/src/components/MainNavBars/MainNavBars.tsx
 @@ -21,6 +21,7 @@ const ALL_TABS = [
@@ -291,7 +291,7 @@ index e40e2b4..97c4b6b 100644
      { id: 'settings', label: 'SETTINGS', icon: 'settings', href: '/settings' },
  ] as const;
 diff --git a/src/components/NavBar/VerticalNavBar/NavTabButton/NavTabButton.js b/src/components/NavBar/VerticalNavBar/NavTabButton/NavTabButton.js
-index 5db1243..b30f11a 100644
+index 5db1243d6..b30f11add 100644
 --- a/src/components/NavBar/VerticalNavBar/NavTabButton/NavTabButton.js
 +++ b/src/components/NavBar/VerticalNavBar/NavTabButton/NavTabButton.js
 @@ -36,7 +36,8 @@ const NavTabButton = ({ className, logo, icon, label, href, selected, onClick })
@@ -305,7 +305,7 @@ index 5db1243..b30f11a 100644
                          null
              }
 diff --git a/src/components/NavBar/VerticalNavBar/NavTabButton/styles.less b/src/components/NavBar/VerticalNavBar/NavTabButton/styles.less
-index 0b2d9c8..2fe2968 100644
+index 0b2d9c8f4..2fe29685e 100644
 --- a/src/components/NavBar/VerticalNavBar/NavTabButton/styles.less
 +++ b/src/components/NavBar/VerticalNavBar/NavTabButton/styles.less
 @@ -80,6 +80,8 @@
@@ -318,7 +318,7 @@ index 0b2d9c8..2fe2968 100644
          }
  
 diff --git a/src/index.html b/src/index.html
-index 409fd43..0a05887 100644
+index 409fd4313..0a058875f 100644
 --- a/src/index.html
 +++ b/src/index.html
 @@ -2,6 +2,10 @@
@@ -333,7 +333,7 @@ index 409fd43..0a05887 100644
      <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=0, user-scalable=no, viewport-fit=cover">
      <meta name="mobile-web-app-capable" content="yes">
 diff --git a/src/router/routerPaths.tsx b/src/router/routerPaths.tsx
-index 07be1cb..12a7f3d 100644
+index 07be1cba6..12a7f3d08 100644
 --- a/src/router/routerPaths.tsx
 +++ b/src/router/routerPaths.tsx
 @@ -41,6 +41,12 @@ export default [
@@ -350,7 +350,7 @@ index 07be1cb..12a7f3d 100644
          id: 'downloads',
          path: '/downloads',
 diff --git a/src/routes/Details/Details.tsx b/src/routes/Details/Details.tsx
-index 3767984..2b3db3e 100644
+index 3767984a4..2b3db3e50 100644
 --- a/src/routes/Details/Details.tsx
 +++ b/src/routes/Details/Details.tsx
 @@ -12,6 +12,7 @@ import { hidesSpoiler } from 'stremio/common/format';
@@ -394,7 +394,7 @@ index 3767984..2b3db3e 100644
                          :
 diff --git a/src/routes/Details/Streams/SaveButton.less b/src/routes/Details/Streams/SaveButton.less
 new file mode 100644
-index 0000000..085bec3
+index 000000000..085bec345
 --- /dev/null
 +++ b/src/routes/Details/Streams/SaveButton.less
 @@ -0,0 +1,29 @@
@@ -429,7 +429,7 @@ index 0000000..085bec3
 +}
 diff --git a/src/routes/Details/Streams/SaveButton.tsx b/src/routes/Details/Streams/SaveButton.tsx
 new file mode 100644
-index 0000000..a006b7e
+index 000000000..a006b7ed7
 --- /dev/null
 +++ b/src/routes/Details/Streams/SaveButton.tsx
 @@ -0,0 +1,47 @@
@@ -481,7 +481,7 @@ index 0000000..a006b7e
 +
 +export default SaveButton;
 diff --git a/src/routes/Details/Streams/Stream.less b/src/routes/Details/Streams/Stream.less
-index 75a7fa2..75236a3 100644
+index 75a7fa2de..75236a3d0 100644
 --- a/src/routes/Details/Streams/Stream.less
 +++ b/src/routes/Details/Streams/Stream.less
 @@ -4,7 +4,9 @@
@@ -509,7 +509,7 @@ index 75a7fa2..75236a3 100644
          background-color: var(--surface-background-color);
  
 diff --git a/src/routes/Details/Streams/Stream.tsx b/src/routes/Details/Streams/Stream.tsx
-index e7d3016..736c41c 100644
+index e7d3016f2..736c41cc9 100644
 --- a/src/routes/Details/Streams/Stream.tsx
 +++ b/src/routes/Details/Streams/Stream.tsx
 @@ -12,6 +12,8 @@ import useToast from 'stremio/common/Toast/useToast';
@@ -598,7 +598,7 @@ index e7d3016..736c41c 100644
      const renderMenu = useCallback(() => (
          <div className={styles['menu']} {...menuProps}>
 diff --git a/src/routes/Details/Streams/Streams.tsx b/src/routes/Details/Streams/Streams.tsx
-index e3ca6bf..b6203f7 100644
+index e3ca6bffd..b6203f7e1 100644
 --- a/src/routes/Details/Streams/Streams.tsx
 +++ b/src/routes/Details/Streams/Streams.tsx
 @@ -13,6 +13,7 @@ import useMediaQuery from 'stremio/common/useMediaQuery';
@@ -664,7 +664,7 @@ index e3ca6bf..b6203f7 100644
                              </div>
 diff --git a/src/routes/Offline/Offline.less b/src/routes/Offline/Offline.less
 new file mode 100644
-index 0000000..a0e7751
+index 000000000..a0e775149
 --- /dev/null
 +++ b/src/routes/Offline/Offline.less
 @@ -0,0 +1,211 @@
@@ -881,7 +881,7 @@ index 0000000..a0e7751
 +}
 diff --git a/src/routes/Offline/Offline.tsx b/src/routes/Offline/Offline.tsx
 new file mode 100644
-index 0000000..d025963
+index 000000000..d025963d2
 --- /dev/null
 +++ b/src/routes/Offline/Offline.tsx
 @@ -0,0 +1,233 @@
@@ -1120,7 +1120,7 @@ index 0000000..d025963
 +export default withCoreSuspender(Offline, OfflineFallback);
 diff --git a/src/routes/Offline/index.ts b/src/routes/Offline/index.ts
 new file mode 100644
-index 0000000..cbda4e7
+index 000000000..cbda4e724
 --- /dev/null
 +++ b/src/routes/Offline/index.ts
 @@ -0,0 +1,3 @@
@@ -1128,7 +1128,7 @@ index 0000000..cbda4e7
 +
 +export default Offline;
 diff --git a/src/routes/index.js b/src/routes/index.js
-index 9f19d9b..034c337 100644
+index 9f19d9b68..034c3373b 100644
 --- a/src/routes/index.js
 +++ b/src/routes/index.js
 @@ -14,6 +14,7 @@ const Intro = require('./Intro');
@@ -1146,13 +1146,13 @@ index 9f19d9b..034c337 100644
 +    Offline,
  };
 -- 
-2.47.3
+2.56.0.windows.3
 
 
-From 503ad8b3dea9605c7f36d54ba34c93a82afc658c Mon Sep 17 00:00:00 2001
+From 1b1526c939eb3a4b39a9286d81a6d339973e50dc Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 22:26:41 +0200
-Subject: [PATCH 2/2] Android: keep the streaming server address after signing
+Subject: [PATCH 2/3] Android: keep the streaming server address after signing
  in or out; roomier rows on phones
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1163,7 +1163,7 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  3 files changed, 46 insertions(+)
 
 diff --git a/src/App/App.js b/src/App/App.js
-index 28e569c..6612966 100644
+index 28e569cbe..66129669b 100644
 --- a/src/App/App.js
 +++ b/src/App/App.js
 @@ -141,6 +141,19 @@ const App = () => {
@@ -1187,7 +1187,7 @@ index 28e569c..6612966 100644
          const syncWithAPI = () => {
              if (!navigator.onLine) return;
 diff --git a/src/routes/Details/Streams/Stream.less b/src/routes/Details/Streams/Stream.less
-index 75236a3..b4ebf39 100644
+index 75236a3d0..b4ebf391b 100644
 --- a/src/routes/Details/Streams/Stream.less
 +++ b/src/routes/Details/Streams/Stream.less
 @@ -200,6 +200,7 @@
@@ -1199,7 +1199,7 @@ index 75236a3..b4ebf39 100644
  
          .play {
 diff --git a/src/routes/Offline/Offline.less b/src/routes/Offline/Offline.less
-index a0e7751..a5078a8 100644
+index a0e775149..a5078a8d2 100644
 --- a/src/routes/Offline/Offline.less
 +++ b/src/routes/Offline/Offline.less
 @@ -1,3 +1,5 @@
@@ -1243,5 +1243,123 @@ index a0e7751..a5078a8 100644
 +    }
 +}
 -- 
-2.47.3
+2.56.0.windows.3
+
+
+From 906e401b67d372915d325d958151f21bbc76cb0b Mon Sep 17 00:00:00 2001
+From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 23:02:11 +0200
+Subject: [PATCH 3/3] Subtitles from every addon in any language spelling;
+ navigation bar fits on phones
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/common/useOfflineDownloads.ts                | 16 ++++++++++++++--
+ .../VerticalNavBar/NavTabButton/styles.less      |  9 ++++++++-
+ src/components/NavBar/VerticalNavBar/styles.less |  7 +++++--
+ 3 files changed, 27 insertions(+), 5 deletions(-)
+
+diff --git a/src/common/useOfflineDownloads.ts b/src/common/useOfflineDownloads.ts
+index 58e78e892..bd0413e1e 100644
+--- a/src/common/useOfflineDownloads.ts
++++ b/src/common/useOfflineDownloads.ts
+@@ -20,6 +20,7 @@ type OfflineItem = {
+     downloaded: number,
+     speed: number,
+     subtitleLangs: string[],
++    extras: 'pending' | 'partial' | 'done',
+     sourceUrl: string,
+     poster: string | null,
+     background: string | null,
+@@ -102,6 +103,13 @@ const getLanguageCodes = (code: string | null) => {
+     return language ? [code, language.alpha2, ...language.alpha3, language.ietf].filter((alias): alias is string => !!alias) : [code];
+ };
+ 
++// Some addons write "Hebrew" or the old code "iw" instead of "heb".
++const getLanguageNames = (code: string) => {
++    const language = find(code);
++    const names = language ? [language.name, language.label, ...language.alpha2 === 'he' ? ['iw'] : []] : [];
++    return names.map((name) => [name, code]);
++};
++
+ type Coverage = { name?: string, types?: string[] | null, idPrefixes?: string[] | null };
+ 
+ // Only ask addons that cover this title. Retired addresses that don't end in manifest.json can't answer.
+@@ -153,6 +161,7 @@ const useOfflineDownloads = () => {
+     const getSubtitleRequest = useCallback((type: string, videoId: string) => ({
+         subtitleAddons: profile.addons.filter((addon) => providesSubtitles(addon, type, videoId)).map(({ transportUrl }) => transportUrl),
+         langs: Array.from(new Set(subtitleLangs.flatMap(getLanguageCodes))),
++        langNames: Object.fromEntries(subtitleLangs.flatMap(getLanguageNames)),
+     }), [profile.addons, subtitleLangs]);
+ 
+     const save = useCallback(async (stream: Stream, url: string, target: SaveRequest) => {
+@@ -176,16 +185,19 @@ const useOfflineDownloads = () => {
+             const item = items?.find((other) => other.id === id);
+             if (item !== undefined) {
+                 const complete = getMissingLangs(item, subtitleLangs).length === 0;
+-                toast.show({ type: complete ? 'success' : 'info', title: t('SUBTITLES'), message: describeSubtitles(item, subtitleLangs), timeout: 6000 });
++                const partial = item.extras === 'partial';
++                const message = `${describeSubtitles(item, subtitleLangs)}${partial ? '. An addon did not answer or some files failed. Press again to get the rest.' : ''}`;
++                toast.show({ type: complete && !partial ? 'success' : 'info', title: `${t('SUBTITLES')}: ${item.subtitleLangs.length}`, message, timeout: 6000 });
+             }
+         }
+     }, [run, toast, t, getSubtitleRequest, subtitleLangs]);
+ 
+     // Android only: streams open in the app's own player too.
+     const play = useCallback(async (stream: Stream, url: string, title: string, { type, videoId }: Pick<SaveRequest, 'type' | 'videoId'>) => {
++        const hints = stream.behaviorHints as { filename?: string } | undefined;
+         const subtitles = await fetch('/api/subtitles', {
+             method: 'POST',
+-            body: JSON.stringify({ type, videoId, subtitles: (stream as Stream & { subtitles?: object[] }).subtitles, ...getSubtitleRequest(type, videoId) }),
++            body: JSON.stringify({ type, videoId, filename: hints?.filename, subtitles: (stream as Stream & { subtitles?: object[] }).subtitles, ...getSubtitleRequest(type, videoId) }),
+         }).then((response) => response.json()).then(({ subtitles }) => subtitles ?? [], () => []);
+         playOnAndroid(videoId, title, url, subtitles, subtitleLangs);
+     }, [getSubtitleRequest, subtitleLangs]);
+diff --git a/src/components/NavBar/VerticalNavBar/NavTabButton/styles.less b/src/components/NavBar/VerticalNavBar/NavTabButton/styles.less
+index 2fe29685e..a587b04b3 100644
+--- a/src/components/NavBar/VerticalNavBar/NavTabButton/styles.less
++++ b/src/components/NavBar/VerticalNavBar/NavTabButton/styles.less
+@@ -81,10 +81,17 @@
+     .nav-tab-button-container {
+         .label {
+             padding: 0;
+-            font-size: 0.75rem;
++            font-size: 0.7rem;
++            letter-spacing: 0;
+             opacity: 0.6;
+         }
+ 
++        .icon, .logo {
++            width: 1.9rem;
++            height: 1.9rem;
++            margin-bottom: 0.35rem;
++        }
++
+         &:global(.selected) {
+             .label {
+                 opacity: 1;
+diff --git a/src/components/NavBar/VerticalNavBar/styles.less b/src/components/NavBar/VerticalNavBar/styles.less
+index 2e6a2cdb1..846d98991 100644
+--- a/src/components/NavBar/VerticalNavBar/styles.less
++++ b/src/components/NavBar/VerticalNavBar/styles.less
+@@ -31,12 +31,15 @@
+         gap: 0;
+         height: var(--vertical-nav-bar-size);
+         width: 100%;
+-        padding: 0 1rem;
++        padding: 0 0.25rem;
+         overflow-y: hidden;
+         overflow-x: auto;
+ 
++        // Every tab gets an equal share of the width, so none is off the screen.
+         .nav-tab-button {
+-            flex: none;
++            flex: 1 1 0;
++            width: auto;
++            min-width: 0;
+ 
+             &:last-child {
+                 display: none;
+-- 
+2.56.0.windows.3
 

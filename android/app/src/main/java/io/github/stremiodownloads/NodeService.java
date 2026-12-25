@@ -48,7 +48,7 @@ public class NodeService extends Service {
         super.onCreate();
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW));
-        Notification notification = notification("Ready");
+        Notification notification = notification("Ready", false);
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, notification);
         wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "stremio:downloads");
@@ -155,7 +155,7 @@ public class NodeService extends Service {
                 if (wifiLock.isHeld()) wifiLock.release();
             }
             String text = active == 0 ? "Ready" : "Downloading " + active + (total > 0 ? " · " + done * 100 / total + "%" : "");
-            if (!text.equals(last)) getSystemService(NotificationManager.class).notify(1, notification(text));
+            if (!text.equals(last)) getSystemService(NotificationManager.class).notify(1, notification(text, active > 0));
             last = text;
             idle = active > 0 || visible > 0 ? 0 : idle + 1;
             if (idle >= IDLE_CHECKS) quit();
@@ -169,11 +169,12 @@ public class NodeService extends Service {
         System.exit(0);
     }
 
-    private Notification notification(String text) {
+    private Notification notification(String text, boolean downloading) {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, NodeService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            // The first icon is animated by Android for as long as it is shown.
+            .setSmallIcon(downloading ? android.R.drawable.stat_sys_download : android.R.drawable.stat_sys_download_done)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(open)
