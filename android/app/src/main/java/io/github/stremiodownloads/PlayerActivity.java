@@ -196,7 +196,8 @@ public class PlayerActivity extends Activity {
                 if (group.isTrackSelected(i)) current = names.size();
                 String name = subtitleName(group.getTrackFormat(i));
                 int number = counts.merge(name, 1, Integer::sum);
-                names.add(number == 1 ? name : name + " " + number);
+                // The invisible mark keeps Hebrew and Arabic names next to their buttons.
+                names.add("\u200E" + (number == 1 ? name : name + " " + number));
                 tracks.add(new TrackSelectionOverride(group.getMediaTrackGroup(), i));
             }
         }

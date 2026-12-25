@@ -36,7 +36,7 @@ git -C ../stremio-web am "$PWD/stremio-web.patch"
 ./build.sh
 ```
 
-`.tools/node` must hold Node 24 for Linux x64. Without your own key in `~/.config/stremio-downloads/signing.properties` (`storeFile`, `password`), the Android app is signed with a debug key.
+This works on Linux and in Git Bash on Windows. On Linux, `.tools/node` must hold Node 24 for Linux x64. Without your own key in `~/.config/stremio-downloads/signing.properties` (`storeFile`, `password`), the Android app is signed with a debug key.
 
 Tests: `node --test server.test.mjs`
 

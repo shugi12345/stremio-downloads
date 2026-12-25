@@ -61,7 +61,7 @@ export const pickSubtitles = (subtitles, langs, langNames = {}) => {
     const seen = new Set();
     return subtitles.flatMap((subtitle) => {
         const name = String(subtitle?.lang).toLowerCase().trim();
-        const lang = wanted.get(name) ?? wanted.get(name.split(/[^\p{L}\p{M}]+/u).find(Boolean));
+        const lang = wanted.get(name) ?? wanted.get(name.split(/[\s\d!-/:-@[-`{-~]+/).find(Boolean)); // no \p{L}: Node on Android can't
         if (!lang || !isHttp(subtitle.url) || seen.has(subtitle.url)) return [];
         seen.add(subtitle.url);
         return [{ ...subtitle, lang }];
