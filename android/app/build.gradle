@@ -1,0 +1,42 @@
+plugins { id 'com.android.application' }
+
+def tools = rootProject.file('../.tools')
+def keys = new Properties()
+def keyFile = file(System.getenv('STREMIO_KEYS') ?: "${System.getProperty('user.home')}/.config/stremio-downloads/signing.properties")
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'io.github.stremiodownloads'
+    compileSdk 36
+    ndkVersion '29.0.14206865'
+    defaultConfig {
+        applicationId 'io.github.stremiodownloads'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        externalNativeBuild { cmake { arguments "-DNODE_DIR=${tools}/nodejs-mobile", '-DANDROID_STL=c++_shared' } }
+    }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.31.6' } }
+    sourceSets.main.jniLibs.srcDirs = ["${tools}/nodejs-mobile/bin"]
+    packaging { jniLibs { useLegacyPackaging true } } // compressed: libnode is 60 MB per processor type
+    signingConfigs {
+        release {
+            if (keys) {
+                storeFile file(keys.storeFile)
+                storePassword keys.password
+                keyAlias 'release'
+                keyPassword keys.password
+            }
+        }
+    }
+    buildTypes { release { signingConfig keys ? signingConfigs.release : signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-ui:1.8.0'
+}

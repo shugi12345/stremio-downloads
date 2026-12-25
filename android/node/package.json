@@ -1,0 +1,17 @@
+{
+  "name": "stremio-downloads-android-node",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild main.mjs --bundle --platform=node --target=node18 --format=esm --outfile=../app/src/main/assets/node/main.mjs --alias:webrtc-polyfill=./no-webrtc.mjs --external:utp-native --external:bufferutil --external:utf-8-validate --banner:js=\"import{createRequire as __cr}from'node:module';import{fileURLToPath as __fu}from'node:url';import{dirname as __dn}from'node:path';const require=__cr(import.meta.url);const __filename=__fu(import.meta.url);const __dirname=__dn(__filename);\""
+  },
+  "dependencies": {
+    "webtorrent": "2.8.5"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "overrides": {
+    "uint8-util": "2.2.5"
+  }
+}

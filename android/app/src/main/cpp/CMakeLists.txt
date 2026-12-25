@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(bridge CXX)
+set(CMAKE_CXX_STANDARD 17)
+add_library(libnode SHARED IMPORTED)
+set_target_properties(libnode PROPERTIES IMPORTED_LOCATION ${NODE_DIR}/bin/${ANDROID_ABI}/libnode.so)
+add_library(bridge SHARED bridge.cpp)
+target_include_directories(bridge PRIVATE ${NODE_DIR}/include/node)
+target_link_libraries(bridge libnode log)
