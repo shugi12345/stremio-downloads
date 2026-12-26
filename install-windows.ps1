@@ -8,11 +8,14 @@ $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Stremio Download
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Stremio + Downloads.lnk'
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Stremio + Downloads.lnk'
 
-# Only our own copy of node, never another program's.
-Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $node } | Stop-Process -Force
-Start-Sleep -Milliseconds 500
+function Stop-OurService {
+    # Only our own copy of node, never another program's.
+    Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $node } | Stop-Process -Force
+    Start-Sleep -Milliseconds 500
+}
 
 if ($Uninstall) {
+    Stop-OurService
     Remove-Item $app -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item $startup, $menu, $desktop -Force -ErrorAction SilentlyContinue
     Write-Host 'Removed. Your videos are still in Videos\Stremio.'
@@ -28,9 +31,10 @@ if (-not $stremio) {
     exit 1
 }
 
+Stop-OurService
 New-Item $app -ItemType Directory -Force | Out-Null
 Remove-Item (Join-Path $app 'web') -Recurse -Force -ErrorAction SilentlyContinue
-foreach ($name in 'node.exe', 'server.mjs', 'icon.ico', 'web') { Copy-Item (Join-Path $PSScriptRoot $name) $app -Recurse -Force }
+foreach ($name in 'node.exe', 'server.mjs', 'update.mjs', 'version.txt', 'icon.ico', 'web') { Copy-Item (Join-Path $PSScriptRoot $name) $app -Recurse -Force }
 
 # wscript starts the service without leaving a console window open.
 $vbs = Join-Path $app 'start.vbs'

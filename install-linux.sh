@@ -23,7 +23,7 @@ fi
 mkdir -p "$APP" "$(dirname "$UNIT")" "$(dirname "$DESKTOP")"
 systemctl --user stop stremio-downloads.service 2>/dev/null || true
 rm -rf "$APP/web"
-cp -r node server.mjs launch.sh icon.svg web "$APP/"
+cp -r node server.mjs update.mjs version.txt launch.sh icon.svg web "$APP/"
 chmod +x "$APP/node" "$APP/launch.sh"
 
 cat > "$UNIT" <<UNIT

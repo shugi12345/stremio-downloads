@@ -1,0 +1,196 @@
+# Builds and publishes a new version when Stremio releases one, or when version.txt on main names one that isn't released yet.
+# Only the publish job can use the signing key, and it never runs code from Stremio, npm or the build.
+name: Release
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: release
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      version: ${{ steps.check.outputs.version }}
+      base: ${{ steps.check.outputs.base }}
+      stremio: ${{ steps.check.outputs.stremio }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/check.sh >> "$GITHUB_OUTPUT"
+
+  # GitHub turns schedules off after 60 days without changes to a public repository.
+  stay-on:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/enable"
+
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: stremio-downloads
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Put our changes on top of Stremio
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          BASE: ${{ needs.check.outputs.base }}
+        run: |
+          git config --global user.name stremio-downloads
+          git config --global user.email stremio-downloads@users.noreply.github.com
+          git clone -q --filter=blob:none https://github.com/Stremio/stremio-web
+          git -C stremio-web checkout -q -B local-downloads "$BASE"
+          git -C stremio-web am -3 "$PWD/stremio-downloads/stremio-web.patch"
+          cd stremio-downloads
+          if [ "$BASE" != "$(cat stremio-web.commit)" ]; then
+              git -C ../stremio-web format-patch --stdout "$BASE..HEAD" > stremio-web.patch
+              echo "$BASE" > stremio-web.commit
+          fi
+          echo "$VERSION" > version.txt
+      - name: Get the tools
+        run: |
+          (cd stremio-downloads && ./fetch-android-tools.sh) > tools.log 2>&1 & tools=$!
+          corepack enable
+          (cd stremio-web && pnpm install --frozen-lockfile)
+          wait $tools || { tail -50 tools.log; exit 1; }
+      - name: Test
+        run: |
+          (cd stremio-downloads && node --test server.test.mjs) > service.log 2>&1 & service=$!
+          (cd stremio-web && pnpm lint) > lint.log 2>&1 & lint=$!
+          failed=0
+          (cd stremio-web && pnpm test) || failed=1
+          wait $service || { failed=1; cat service.log; }
+          wait $lint || { failed=1; cat lint.log; }
+          exit $failed
+      - name: Build
+        run: cd stremio-downloads && ./build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: stremio-downloads/dist/*.*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source
+          path: |
+            stremio-downloads/version.txt
+            stremio-downloads/stremio-web.commit
+            stremio-downloads/stremio-web.patch
+          if-no-files-found: error
+
+  test:
+    needs: [check, build]
+    strategy:
+      matrix:
+        include:
+          - { name: android, os: ubuntu-latest }
+          - { name: linux, os: ubuntu-latest }
+          - { name: windows, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - name: Install it, start it and use it
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: .github/test-${{ matrix.name }}.sh
+      - if: always() && matrix.name == 'android'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-screen
+          path: screen*.png
+
+  publish:
+    needs: [check, build, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      STREMIO: ${{ needs.check.outputs.stremio }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: source
+          path: source
+      - name: Sign
+        env:
+          KEY: ${{ secrets.RELEASE_P12_BASE64 }}
+          PASSWORD: ${{ secrets.RELEASE_PASSWORD }}
+        run: .github/sign.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/publish.sh
+
+  report:
+    needs: [check, build, test, publish]
+    if: always() && (failure() || needs.publish.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ needs.publish.result != 'success' }}
+          VERSION: ${{ needs.check.outputs.version }}
+          STREMIO: ${{ needs.check.outputs.stremio }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="The automatic update failed"
+          open=$(gh issue list --state open --author 'app/github-actions' --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ "$FAILED" = true ]; then
+              [ -n "$open" ] || gh issue create --title "$title" --assignee "$GITHUB_REPOSITORY_OWNER" --body "Version ${VERSION:-?} with Stremio ${STREMIO:-?} could not be built or did not pass the tests, so nothing was published. The current version keeps working. It is tried again every day. Details: $RUN"
+          elif [ -n "$open" ]; then
+              gh issue close "$open" --comment "Fixed: $VERSION is published."
+          fi

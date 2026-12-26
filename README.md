@@ -4,7 +4,7 @@ Adds a download button to every stream and a Downloads page to Stremio. Videos, 
 
 ## Install
 
-Get the file for your device from the latest release.
+Get the file for your device from the [latest release](https://github.com/shugi12345/stremio-downloads/releases/latest).
 
 | Device | Steps |
 |---|---|
@@ -18,9 +18,20 @@ Subtitle languages follow Settings → Player → Default and Secondary Subtitle
 
 On Linux and Windows, torrents only download while Stremio is open. On Android they continue in the background.
 
+## Updates
+
+The app shows a banner when there is a new version; **Update** installs it. Unfinished downloads continue afterwards. On Android, confirm the installation when asked, then open the app again.
+
+New versions are made automatically (`.github/workflows/release.yml`). Every day, GitHub checks for a new Stremio release, puts the changes on top of it, runs the tests, tries the packages on Linux, Windows and a virtual Android phone, and publishes only if all of that works. Otherwise it opens an issue, and the current version stays.
+
+To publish a change of your own, raise the number in `version.txt` and push to `main`. Text for the release can go in `.github/notes/<version>.md`.
+
+Updates are signed. The app only accepts a `latest.json` signed with the release key, and only files whose SHA-256 is in it. The key is a secret of the `release` environment, which only `main` can use, in a job that runs no code from Stremio, npm or the build.
+
 ## How it works
 
 - `server.mjs`: local service on 127.0.0.1:11471. Serves the UI, downloads files and serves them back. Needs only Node.
+- `update.mjs`: finds, checks and installs new versions.
 - `stremio-web.patch`: the changes to [stremio-web](https://github.com/Stremio/stremio-web), on top of the commit named in `stremio-web.commit`. The full source is attached to each release.
 - Linux and Windows start the official Stremio app with its address pointing at the service.
 - `android/`: an app with the same UI and service (on nodejs-mobile), WebTorrent for torrents, and a Media3 player.
@@ -36,7 +47,7 @@ git -C ../stremio-web am "$PWD/stremio-web.patch"
 ./build.sh
 ```
 
-This works on Linux and in Git Bash on Windows. On Linux, `.tools/node` must hold Node 24 for Linux x64. Without your own key in `~/.config/stremio-downloads/signing.properties` (`storeFile`, `password`), the Android app is signed with a debug key.
+This works on Linux and in Git Bash on Windows. Node 24, Python 3 and pnpm must be installed. Without your own key in `~/.config/stremio-downloads/signing.properties` (`storeFile`, `password`), the Android app is signed with a debug key.
 
 Tests: `node --test server.test.mjs`
 

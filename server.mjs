@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import createUpdates from './update.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 11471);
@@ -80,6 +81,7 @@ const isHttp = (url) => {
 let items = [];
 let torrents = null; // set on Android, where Stremio's own streaming server isn't available
 let trackLanguages = null; // set on Android, whose player shows the subtitles inside a video by language
+let updates = null;
 const active = new Map(); // id -> AbortController
 let writing = Promise.resolve();
 
@@ -508,6 +510,10 @@ const handle = async (request, response) => {
             return json(present(item));
         }
     }
+    if (pathname === '/api/update' && updates) {
+        if (request.method === 'POST') updates.start();
+        return json(await updates.state());
+    }
     if (pathname === '/api/subtitles' && request.method === 'POST') {
         const { type, videoId, subtitleAddons, langs, langNames, filename, subtitles } = await readJson(request);
         if (typeof type !== 'string' || typeof videoId !== 'string') throw new HttpError(400, 'type and videoId are required');
@@ -531,6 +537,12 @@ const handle = async (request, response) => {
 export const start = async (options = {}) => {
     torrents = options.torrents ?? null;
     trackLanguages = options.trackLanguages ?? null;
+    updates = createUpdates({
+        version: (await fsp.readFile(path.join(HERE, 'version.txt'), 'utf8')).trim(),
+        platform: { win32: 'windows', linux: 'linux' }[process.platform],
+        dir: path.join(HERE, 'update'),
+        ...options.updates,
+    });
     await load();
     const server = http.createServer((request, response) => {
         handle(request, response).catch((error) => {

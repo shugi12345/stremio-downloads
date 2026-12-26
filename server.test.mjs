@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -133,4 +134,55 @@ test('delete removes our files and keeps yours', async () => {
     fs.writeFileSync(path.join(dir, 'mine.txt'), 'x');
     for (const { id } of (await (await fetch(`${api}/api/downloads`)).json()).items) assert.equal((await fetch(`${api}/api/downloads/${id}`, { method: 'DELETE' })).status, 200);
     assert.deepEqual(fs.readdirSync(dir), ['mine.txt']);
+});
+
+test('updates: only newer versions signed with the release key', async (t) => {
+    const { default: createUpdates, isNewer } = await import('./update.mjs');
+    assert.deepEqual([['1.10.0', '1.9.9'], ['1.3.0', '1.3.0'], ['1.2.9', '1.3.0'], ['2.0.0', '1.9.0']].map(([a, b]) => isNewer(a, b)), [true, false, false, true]);
+
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const file = Buffer.from('new version');
+    const release = (version, content = file) => ({ version, files: { linux: { name: 'app.tar.gz', size: file.length, sha256: crypto.createHash('sha256').update(content).digest('hex') } } });
+    let latest, signer = privateKey;
+    const host = http.createServer((request, response) => {
+        const data = JSON.stringify(latest);
+        if (request.url === '/latest/download/latest.json') return response.end(data);
+        if (request.url === '/latest/download/latest.json.sig') return response.end(crypto.sign('sha256', Buffer.from(data), signer));
+        if (request.url === `/download/v${latest.version}/app.tar.gz`) return response.end(file);
+        response.writeHead(404).end();
+    });
+    await new Promise((resolve) => host.listen(0, '127.0.0.1', resolve));
+    t.after(() => { host.close(); host.closeAllConnections(); });
+    const installed = [];
+    const dir = path.join(root, 'update');
+    const create = () => createUpdates({ version: '1.3.0', platform: 'linux', dir, key: publicKey, releases: `http://127.0.0.1:${host.address().port}`, install: async (name) => { installed.push(fs.readFileSync(name, 'utf8')); } });
+    const settle = async (updates) => {
+        updates.start();
+        for (;;) {
+            const state = await updates.state();
+            if (state.status !== 'downloading') return state;
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+    };
+
+    latest = release('1.3.0');
+    assert.equal((await create().state()).latest, null);
+    latest = release('1.4.0');
+    const good = create();
+    assert.equal((await good.state()).latest, '1.4.0');
+    assert.equal((await settle(good)).status, 'installing');
+    assert.deepEqual(installed, ['new version']);
+
+    // Someone else's signature, and a file that isn't the signed one.
+    signer = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+    const forged = create();
+    assert.equal((await forged.state()).latest, null);
+    assert.equal((await settle(forged)).status, 'idle');
+    signer = privateKey;
+    latest = release('1.4.0', Buffer.from('other'));
+    const damaged = create();
+    await damaged.state();
+    const state = await settle(damaged);
+    assert.deepEqual([state.status, state.error], ['error', 'The file is damaged']);
+    assert.equal(installed.length, 1);
 });

@@ -12,6 +12,7 @@ rm -rf $A && mkdir -p $A/node
 # Node on Android has no Unicode data: a regular expression with \p{...} stops the app from starting.
 if grep -nE '^[^/]*/.*\\p\{' $A/node/main.mjs; then echo "Unsupported on Android, see above"; exit 1; fi
 cp -r ../../stremio-web/build $A/web
+cp ../version.txt $A/node/
 rm -rf $A/web/screenshots $A/web/.well-known $A/web/images/splash $A/web/service-worker.js $A/web/workbox-*.js
 "$T"/gradle/gradle-*/bin/gradle --console=plain -q :app:assembleRelease
 mkdir -p ../dist && cp app/build/outputs/apk/release/app-release.apk ../dist/stremio-downloads-android.apk

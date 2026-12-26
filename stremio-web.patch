@@ -1,7 +1,7 @@
 From 09ddf2878bdee57649f1b3a1a8a94a6285bcbcd7 Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 22:01:05 +0200
-Subject: [PATCH 1/3] Add local downloads: button on streams, Downloads page
+Subject: [PATCH 1/4] Add local downloads: button on streams, Downloads page
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
@@ -1152,7 +1152,7 @@ index 9f19d9b68..034c3373b 100644
 From 1b1526c939eb3a4b39a9286d81a6d339973e50dc Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 22:26:41 +0200
-Subject: [PATCH 2/3] Android: keep the streaming server address after signing
+Subject: [PATCH 2/4] Android: keep the streaming server address after signing
  in or out; roomier rows on phones
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1249,7 +1249,7 @@ index a0e775149..a5078a8d2 100644
 From 906e401b67d372915d325d958151f21bbc76cb0b Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 23:02:11 +0200
-Subject: [PATCH 3/3] Subtitles from every addon in any language spelling;
+Subject: [PATCH 3/4] Subtitles from every addon in any language spelling;
  navigation bar fits on phones
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1360,6 +1360,130 @@ index 2e6a2cdb1..846d98991 100644
  
              &:last-child {
                  display: none;
+-- 
+2.56.0.windows.3
+
+
+From 69b1e3d2466d23a5fcb158db80c0e51f2a6368a6 Mon Sep 17 00:00:00 2001
+From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 16:09:32 +0200
+Subject: [PATCH 4/4] Tell about new versions and install them
+
+---
+ src/App/App.js                    |  2 +
+ src/App/DownloadsUpdateBanner.tsx | 83 +++++++++++++++++++++++++++++++
+ 2 files changed, 85 insertions(+)
+ create mode 100644 src/App/DownloadsUpdateBanner.tsx
+
+diff --git a/src/App/App.js b/src/App/App.js
+index 66129669b..54e07c916 100644
+--- a/src/App/App.js
++++ b/src/App/App.js
+@@ -15,6 +15,7 @@ const SearchParamsHandler = require('./SearchParamsHandler');
+ const DeepLinkHandler = require('./DeepLinkHandler');
+ const { default: ShellOpenHandler } = require('./ShellOpenHandler');
+ const { default: UpdaterBanner } = require('./UpdaterBanner');
++const { default: DownloadsUpdateBanner } = require('./DownloadsUpdateBanner');
+ const { default: ShortcutsModal } = require('./ShortcutsModal');
+ const { default: GamepadModal } = require('./GamepadModal');
+ const { default: ProfileSessionGate } = require('./ProfileSessionGate');
+@@ -233,6 +234,7 @@ const App = () => {
+                                     <DeepLinkHandler />
+                                     <ShellOpenHandler />
+                                     <UpdaterBanner className={styles['updater-banner-container']} />
++                                    <DownloadsUpdateBanner className={styles['updater-banner-container']} />
+                                     <ProfileSessionGate>
+                                         <ProtectedRoutes />
+                                     </ProfileSessionGate>
+diff --git a/src/App/DownloadsUpdateBanner.tsx b/src/App/DownloadsUpdateBanner.tsx
+new file mode 100644
+index 000000000..d62d5b5bf
+--- /dev/null
++++ b/src/App/DownloadsUpdateBanner.tsx
+@@ -0,0 +1,83 @@
++// Tells you about new versions of Stremio + Downloads, which the local stremio-downloads service finds and installs.
++
++import React, { useCallback, useEffect, useState } from 'react';
++import { useTranslation } from 'react-i18next';
++import { useMatch } from 'react-router';
++import { UpdateBanner } from 'stremio/components';
++
++type Update = {
++    version: string,
++    latest: string | null,
++    status: 'idle' | 'downloading' | 'ready' | 'installing' | 'error',
++    error: string | null,
++    progress: number,
++};
++
++const CHECK_INTERVAL = 30 * 60 * 1000;
++const android = (window as unknown as { StremioAndroid?: { installUpdate?: () => void } }).StremioAndroid;
++
++const request = async (method: string): Promise<Update | null> => {
++    try {
++        const response = await fetch('/api/update', { method });
++        return response.ok ? await response.json() : null;
++    } catch {
++        return null; // the service restarts during an update
++    }
++};
++
++const DownloadsUpdateBanner = ({ className }: { className: string }) => {
++    const { t } = useTranslation();
++    const isPlayer = useMatch('/player/*');
++    const [update, setUpdate] = useState<Update | null>(null);
++    const [dismissed, setDismissed] = useState<string | null>(null);
++    const [started, setStarted] = useState(false);
++    const busy = started && update?.status !== 'error' && update?.status !== 'ready';
++
++    useEffect(() => {
++        let current = true;
++        const refresh = async () => {
++            const next = await request('GET');
++            if (!current || !next) return;
++            // The new version is running: load its page.
++            if (update && next.version !== update.version) return window.location.reload();
++            setUpdate(next);
++            if (started && next.status === 'ready') {
++                setStarted(false);
++                android?.installUpdate?.();
++            }
++        };
++        if (!update) refresh();
++        const timer = setInterval(refresh, busy ? 1000 : CHECK_INTERVAL);
++        return () => {
++            current = false;
++            clearInterval(timer);
++        };
++    }, [update, busy, started]);
++
++    const onAction = useCallback(async () => {
++        if (busy) return;
++        if (update?.status === 'ready') return android?.installUpdate?.();
++        setStarted(true);
++        const next = await request('POST');
++        if (next) setUpdate(next);
++    }, [busy, update]);
++
++    const onClose = useCallback(() => setDismissed(update?.latest ?? null), [update]);
++
++    const label = update?.status === 'error' && !busy ? `Update failed: ${update.error}` : `Stremio + Downloads ${update?.latest} is available`;
++    const action = busy ? (update?.status === 'installing' ? 'Installing...' : `${Math.floor((update?.progress ?? 0) * 100)}%`) : update?.status === 'error' ? 'Try again' : 'Update';
++
++    return (
++        <UpdateBanner
++            className={className}
++            visible={!!update?.latest && dismissed !== update.latest && isPlayer === null}
++            label={label}
++            actionLabel={action}
++            closeLabel={t('BUTTON_CLOSE')}
++            onAction={onAction}
++            onClose={onClose}
++        />
++    );
++};
++
++export default DownloadsUpdateBanner;
 -- 
 2.56.0.windows.3
 
