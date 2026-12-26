@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."; . .github/test-lib.sh
 L=$(cygpath "$LOCALAPPDATA")
 mkdir -p "$L/Programs/Stremio"; cp /c/Windows/System32/whoami.exe "$L/Programs/Stremio/stremio-shell-ng.exe" # Stremio itself isn't needed here
-unzip -q dist/stremio-downloads-windows.zip -d "$(cygpath "$RUNNER_TEMP")"
+/c/Windows/System32/tar.exe -xf dist/stremio-downloads-windows.zip -C "$RUNNER_TEMP"
 powershell -NoProfile -ExecutionPolicy Bypass -File "$RUNNER_TEMP\\stremio-downloads-windows\\install-windows.ps1"
 wait_for 20 "the page and the downloads list" page
 is_version "$VERSION"

@@ -114,6 +114,7 @@ jobs:
   test:
     needs: [check, build]
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { name: android, os: ubuntu-latest }
