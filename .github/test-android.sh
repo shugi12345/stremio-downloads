@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."; . .github/test-lib.sh
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
 sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
 B=$ANDROID_HOME/cmdline-tools/latest/bin IMAGE="system-images;android-35;google_apis;x86_64"
-export PATH="$ANDROID_HOME/platform-tools:$PATH"
+export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_AVD_HOME="$PWD/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 (yes || true) | "$B/sdkmanager" --licenses >/dev/null
 "$B/sdkmanager" emulator platform-tools "$IMAGE" >/dev/null
 echo no | "$B/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_5 >/dev/null
