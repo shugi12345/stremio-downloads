@@ -1,7 +1,7 @@
 From 09ddf2878bdee57649f1b3a1a8a94a6285bcbcd7 Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 22:01:05 +0200
-Subject: [PATCH 1/4] Add local downloads: button on streams, Downloads page
+Subject: [PATCH 1/5] Add local downloads: button on streams, Downloads page
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
@@ -1152,7 +1152,7 @@ index 9f19d9b68..034c3373b 100644
 From 1b1526c939eb3a4b39a9286d81a6d339973e50dc Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 22:26:41 +0200
-Subject: [PATCH 2/4] Android: keep the streaming server address after signing
+Subject: [PATCH 2/5] Android: keep the streaming server address after signing
  in or out; roomier rows on phones
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1249,7 +1249,7 @@ index a0e775149..a5078a8d2 100644
 From 906e401b67d372915d325d958151f21bbc76cb0b Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 23:02:11 +0200
-Subject: [PATCH 3/4] Subtitles from every addon in any language spelling;
+Subject: [PATCH 3/5] Subtitles from every addon in any language spelling;
  navigation bar fits on phones
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1367,7 +1367,7 @@ index 2e6a2cdb1..846d98991 100644
 From 69b1e3d2466d23a5fcb158db80c0e51f2a6368a6 Mon Sep 17 00:00:00 2001
 From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
 Date: Sat, 26 Dec 2026 16:09:32 +0200
-Subject: [PATCH 4/4] Tell about new versions and install them
+Subject: [PATCH 4/5] Tell about new versions and install them
 
 ---
  src/App/App.js                    |  2 +
@@ -1484,6 +1484,285 @@ index 000000000..d62d5b5bf
 +};
 +
 +export default DownloadsUpdateBanner;
+-- 
+2.56.0.windows.3
+
+
+From a02a5f278dcbbdb4a36de087a924435e025dc911 Mon Sep 17 00:00:00 2001
+From: shugi12345 <123254764+shugi12345@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 16:49:27 +0200
+Subject: [PATCH 5/5] Keep the save button out of Stremio's own stream list
+ code, so updates of Stremio fit more often
+
+---
+ src/routes/Details/Details.tsx               |  9 ++++----
+ src/routes/Details/Streams/SaveButton.tsx    | 19 ++++++++++------
+ src/routes/Details/Streams/SavingStreams.tsx | 22 ++++++++++++++++++
+ src/routes/Details/Streams/Stream.tsx        | 24 +++++---------------
+ src/routes/Details/Streams/Streams.tsx       | 17 ++------------
+ 5 files changed, 46 insertions(+), 45 deletions(-)
+ create mode 100644 src/routes/Details/Streams/SavingStreams.tsx
+
+diff --git a/src/routes/Details/Details.tsx b/src/routes/Details/Details.tsx
+index 2b3db3e50..d4d536988 100644
+--- a/src/routes/Details/Details.tsx
++++ b/src/routes/Details/Details.tsx
+@@ -36,7 +36,7 @@ import Download from './Actions/Download';
+ import Toolbar from './Actions/Toolbar';
+ import Videos from './Videos';
+ import type { ScrollMemory } from './Videos';
+-import Streams from './Streams';
++import SavingStreams from './Streams/SavingStreams';
+ import Live from './Live';
+ import Placeholder from './Placeholder';
+ import Panel from './Panel';
+@@ -245,6 +245,7 @@ const Details = () => {
+             playNative?.(stream, url, `${metaItem?.name ?? ''}${episode}`, { type: streamPath.type, videoId: streamPath.id });
+         }
+     }, [playNative, streamPath, video, type, metaItem]);
++    const saving = { items: savedItems, onSave, onPlayNative: playNative ? onPlayNative : undefined };
+ 
+     const onEpisodeSearch = useCallback((season: number, episode: number) => {
+         const nextVideoId = encodeURIComponent(`${id}:${season}:${episode}`);
+@@ -333,7 +334,7 @@ const Details = () => {
+                 </div>
+                 {
+                     streamType ?
+-                        <Streams
++                        <SavingStreams
+                             streams={offline ? [] : streams}
+                             video={video}
+                             type={streamType}
+@@ -341,9 +342,7 @@ const Details = () => {
+                             downloadItem={streamDownload}
+                             onEpisodeSearch={onEpisodeSearch}
+                             onDownload={downloads.canAdd && online && !local ? onDownload : undefined}
+-                            savedItems={savedItems}
+-                            onSave={onSave}
+-                            onPlayNative={playNative ? onPlayNative : undefined}
++                            saving={saving}
+                             downloadActions={downloads}
+                         />
+                         :
+diff --git a/src/routes/Details/Streams/SaveButton.tsx b/src/routes/Details/Streams/SaveButton.tsx
+index a006b7ed7..f88f97482 100644
+--- a/src/routes/Details/Streams/SaveButton.tsx
++++ b/src/routes/Details/Streams/SaveButton.tsx
+@@ -1,14 +1,15 @@
+-import React, { useCallback } from 'react';
++import React, { useCallback, useContext } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import classNames from 'classnames';
+ import Icon from '@stremio/stremio-icons/react';
+ import Button from 'stremio/components/Button';
+-import { getProgress, type OfflineItem } from 'stremio/common/useOfflineDownloads';
++import { getProgress } from 'stremio/common/useOfflineDownloads';
++import { SavingContext } from './SavingStreams';
+ import styles from './SaveButton.less';
+ 
+ type Props = {
+-    item?: OfflineItem,
+-    onSave: () => void,
++    stream: Stream,
++    url: string | null | undefined, // null: can't be saved
+ };
+ 
+ const stopEnter = (event: React.KeyboardEvent) => {
+@@ -16,19 +17,23 @@ const stopEnter = (event: React.KeyboardEvent) => {
+ };
+ 
+ // Sits inside the stream row, which is itself a link: every event has to stay here.
+-const SaveButton = ({ item, onSave }: Props) => {
++const SaveButton = ({ stream, url }: Props) => {
+     const { t } = useTranslation();
++    const { items, onSave } = useContext(SavingContext);
++    const item = items?.find(({ sourceUrl }) => sourceUrl === url);
+     const idle = item === undefined || item.status === 'error';
+ 
+     const onClick = useCallback((event: React.MouseEvent) => {
+         event.preventDefault();
+         event.stopPropagation();
+         if (idle) {
+-            onSave();
++            if (url) onSave?.(stream, url);
+         } else {
+             window.location.hash = '#/offline';
+         }
+-    }, [idle, onSave]);
++    }, [idle, onSave, stream, url]);
++
++    if (!onSave || !url) return null;
+ 
+     const label = idle ? t('CTX_DOWNLOAD_VIDEO') : item.status === 'done' ? t('DOWNLOADED') : t('DOWNLOADER_DOWNLOADING');
+ 
+diff --git a/src/routes/Details/Streams/SavingStreams.tsx b/src/routes/Details/Streams/SavingStreams.tsx
+new file mode 100644
+index 000000000..4ba81a4bd
+--- /dev/null
++++ b/src/routes/Details/Streams/SavingStreams.tsx
+@@ -0,0 +1,22 @@
++// The stream list with what its rows need to save a stream or play it with the device's own player.
++// Through a context, so Stremio's components in between stay unchanged.
++
++import React, { createContext } from 'react';
++import type { OfflineItem } from 'stremio/common/useOfflineDownloads';
++import Streams from './Streams';
++
++type Saving = {
++    items?: OfflineItem[],
++    onSave?: (stream: Stream, url: string) => void,
++    onPlayNative?: (stream: Stream, url: string) => void,
++};
++
++export const SavingContext = createContext<Saving>({});
++
++const SavingStreams = ({ saving, ...props }: React.ComponentProps<typeof Streams> & { saving: Saving }) => (
++    <SavingContext.Provider value={saving}>
++        <Streams {...props} />
++    </SavingContext.Provider>
++);
++
++export default SavingStreams;
+diff --git a/src/routes/Details/Streams/Stream.tsx b/src/routes/Details/Streams/Stream.tsx
+index 736c41cc9..c8c478442 100644
+--- a/src/routes/Details/Streams/Stream.tsx
++++ b/src/routes/Details/Streams/Stream.tsx
+@@ -12,7 +12,7 @@ import useToast from 'stremio/common/Toast/useToast';
+ import ensureVideoDownloadUrl from 'stremio/common/ensureVideoDownloadUrl';
+ import useRowMenu from 'stremio/common/useRowMenu';
+ import { useCore } from 'stremio/core';
+-import type { OfflineItem } from 'stremio/common/useOfflineDownloads';
++import { SavingContext } from './SavingStreams';
+ import SaveButton from './SaveButton';
+ import useStreamPlay from './useStreamPlay';
+ import StreamBadge from './StreamBadge';
+@@ -32,9 +32,6 @@ type Props = {
+     season?: number,
+     downloaded?: boolean,
+     onDownload?: (stream: Stream, season: boolean) => void,
+-    savedItems?: OfflineItem[],
+-    onSave?: (stream: Stream, url: string) => void,
+-    onPlayNative?: (stream: Stream, url: string) => void,
+ };
+ 
+ type LabelProps = React.ComponentProps<typeof Button> & {
+@@ -51,7 +48,8 @@ const COPY_MESSAGES: Record<CopyKind, { success: string, error: string }> = {
+ 
+ const renderThumbnailFallback = () => <Icon className={styles['thumbnail-fallback']} name={'ic_broken_link'} />;
+ 
+-const Stream = ({ className, stream, playerType, streamingServer, addonName, videoId, videoReleased, canMarkWatched, card, onPlay, season, downloaded, onDownload, savedItems, onSave, onPlayNative }: Props) => {
++const Stream = ({ className, stream, playerType, streamingServer, addonName, videoId, videoReleased, canMarkWatched, card, onPlay, season, downloaded, onDownload }: Props) => {
++    const { onPlayNative } = React.useContext(SavingContext);
+     const { t } = useTranslation();
+     const core = useCore();
+     const toast = useToast();
+@@ -71,6 +69,7 @@ const Stream = ({ className, stream, playerType, streamingServer, addonName, vid
+         ]);
+     }, [externalPlayer?.download, streamingServer.baseUrl, streamingServer.remoteUrl, streamingServer.selected?.transportUrl]);
+ 
++    // renderLabel relies on this changing with the stream and its link.
+     const onClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+         if (!(event.nativeEvent as Event & { togglePopupPrevented?: boolean }).togglePopupPrevented) {
+             if (onPlayNative && downloadLink && !external) {
+@@ -105,12 +104,6 @@ const Stream = ({ className, stream, playerType, streamingServer, addonName, vid
+             });
+     }, [externalPlayer, downloadLink, closeMenu, toast, t]);
+ 
+-    const onSaveClick = useCallback(() => {
+-        if (downloadLink) {
+-            onSave?.(stream, downloadLink);
+-        }
+-    }, [onSave, stream, downloadLink]);
+-
+     const onDownloadClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+         event.preventDefault();
+         closeMenu();
+@@ -204,18 +197,13 @@ const Stream = ({ className, stream, playerType, streamingServer, addonName, vid
+                         null
+                 }
+             </div>
+-            {
+-                typeof onSave === 'function' && downloadLink && !external ?
+-                    <SaveButton item={savedItems?.find(({ sourceUrl }) => sourceUrl === downloadLink)} onSave={onSaveClick} />
+-                    :
+-                    null
+-            }
++            <SaveButton stream={stream} url={external ? null : downloadLink} />
+             <div className={styles['play']} aria-hidden={'true'}>
+                 <Icon className={styles['icon']} name={external ? 'open-in-browser' : 'play'} />
+             </div>
+             {children}
+         </Button>
+-    ), [lastUsed, card, addonName, href, target, download, onClick, thumbnail, name, stream.description, stream.badges, progress, external, t, downloadLink, savedItems, onSave, onSaveClick]);
++    ), [lastUsed, card, addonName, href, target, download, onClick, thumbnail, name, stream.description, stream.badges, progress, external, t]);
+ 
+     const renderMenu = useCallback(() => (
+         <div className={styles['menu']} {...menuProps}>
+diff --git a/src/routes/Details/Streams/Streams.tsx b/src/routes/Details/Streams/Streams.tsx
+index b6203f7e1..e3ca6bffd 100644
+--- a/src/routes/Details/Streams/Streams.tsx
++++ b/src/routes/Details/Streams/Streams.tsx
+@@ -13,7 +13,6 @@ import useMediaQuery from 'stremio/common/useMediaQuery';
+ import useStreamingServer from 'stremio/common/useStreamingServer';
+ import { getEpisodeLabel } from 'stremio/common/format';
+ import type { DownloadActions } from 'stremio/common/useDownloads';
+-import type { OfflineItem } from 'stremio/common/useOfflineDownloads';
+ import Panel from '../Panel';
+ import useEpisodeNavigation from '../useEpisodeNavigation';
+ import Placeholder from '../Placeholder';
+@@ -34,9 +33,6 @@ type Props = {
+     onBack?: () => void,
+     onEpisodeSearch?: (season: number, episode: number) => void,
+     onDownload?: (stream: Stream, addon: Addon, season: boolean) => void,
+-    savedItems?: OfflineItem[],
+-    onSave?: (stream: Stream, url: string) => void,
+-    onPlayNative?: (stream: Stream, url: string) => void,
+     downloadActions?: DownloadActions,
+ };
+ 
+@@ -48,12 +44,9 @@ type ReadyStreamsProps = {
+     canMarkWatched: boolean,
+     downloaded: boolean,
+     onDownload?: (stream: Stream, addon: Addon, season: boolean) => void,
+-    savedItems?: OfflineItem[],
+-    onSave?: (stream: Stream, url: string) => void,
+-    onPlayNative?: (stream: Stream, url: string) => void,
+ };
+ 
+-const ReadyStreams = ({ groups, showAddonName, playerType, video, canMarkWatched, downloaded, onDownload, savedItems, onSave, onPlayNative }: ReadyStreamsProps) => {
++const ReadyStreams = ({ groups, showAddonName, playerType, video, canMarkWatched, downloaded, onDownload }: ReadyStreamsProps) => {
+     const streamingServer = useStreamingServer();
+     return (
+         <React.Fragment>
+@@ -80,9 +73,6 @@ const ReadyStreams = ({ groups, showAddonName, playerType, video, canMarkWatched
+                                     season={video?.season}
+                                     downloaded={downloaded}
+                                     onDownload={typeof onDownload === 'function' ? (stream, season) => onDownload(stream, addon, season) : undefined}
+-                                    savedItems={savedItems}
+-                                    onSave={onSave}
+-                                    onPlayNative={onPlayNative}
+                                 />
+                             ))
+                         }
+@@ -95,7 +85,7 @@ const ReadyStreams = ({ groups, showAddonName, playerType, video, canMarkWatched
+ 
+ const ALL_ADDONS_KEY = 'ALL';
+ 
+-const Streams = ({ streams, video, type, canMarkWatched, title, downloadItem = null, onBack, onEpisodeSearch, onDownload, savedItems, onSave, onPlayNative, downloadActions }: Props) => {
++const Streams = ({ streams, video, type, canMarkWatched, title, downloadItem = null, onBack, onEpisodeSearch, onDownload, downloadActions }: Props) => {
+     const { t } = useTranslation();
+     const profile = useProfile();
+     const isTouch = useMediaQuery('(hover: none) and (pointer: coarse)');
+@@ -249,9 +239,6 @@ const Streams = ({ streams, video, type, canMarkWatched, title, downloadItem = n
+                                     canMarkWatched={canMarkWatched}
+                                     downloaded={downloadItem !== null}
+                                     onDownload={onDownload}
+-                                    savedItems={savedItems}
+-                                    onSave={onSave}
+-                                    onPlayNative={onPlayNative}
+                                 />
+                                 {installAddons}
+                             </div>
 -- 
 2.56.0.windows.3
 
