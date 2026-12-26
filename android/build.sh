@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 T="$(readlink -f ../.tools)"
 export JAVA_HOME="$T/jdk" ANDROID_HOME="$T/sdk" PATH="$T/jdk/bin:$PATH"
+unset ANDROID_SDK_ROOT # may name another SDK, and Gradle refuses two
 [[ $(uname -s) == MINGW* || $(uname -s) == MSYS* ]] || export PATH="$T/node/bin:$PATH"
 A=app/src/main/assets
 [ node/node_modules/.package-lock.json -nt node/package-lock.json ] || (cd node && npm ci --ignore-scripts --no-audit --no-fund && node node_modules/esbuild/install.js)
