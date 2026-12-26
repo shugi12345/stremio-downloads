@@ -189,9 +189,9 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="The automatic update failed"
-          open=$(gh issue list --state open --author 'app/github-actions' --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          open=$(gh issue list --state open --limit 100 --json number,title,author --jq ".[] | select(.title == \"$title\" and .author.login == \"app/github-actions\") | .number")
           if [ "$FAILED" = true ]; then
               [ -n "$open" ] || gh issue create --title "$title" --assignee "$GITHUB_REPOSITORY_OWNER" --body "Version ${VERSION:-?} with Stremio ${STREMIO:-?} could not be built or did not pass the tests, so nothing was published. The current version keeps working. It is tried again every day. Details: $RUN"
-          elif [ -n "$open" ]; then
-              gh issue close "$open" --comment "Fixed: $VERSION is published."
+          else
+              for number in $open; do gh issue close "$number" --comment "Fixed: $VERSION is published."; done
           fi
