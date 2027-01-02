@@ -30,7 +30,7 @@ jobs:
       - name: Install Stremio
         timeout-minutes: 3
         env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
-        run: brew install --cask stremio </dev/null
+        run: brew install --cask stremio </dev/null && xattr -dr com.apple.quarantine /Applications/Stremio.app
       - name: Install ours
         timeout-minutes: 1
         run: tar xzf dist/stremio-downloads-mac.tar.gz && bash stremio-downloads-mac/install-mac.sh
