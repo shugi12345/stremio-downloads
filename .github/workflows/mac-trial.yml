@@ -20,7 +20,7 @@ jobs:
         with: { name: packages, path: "stremio-downloads/dist/*mac.tar.gz", compression-level: 0 }
   real:
     needs: build
-    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15, macos-15-intel], mode: [regular, ours] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -34,26 +34,15 @@ jobs:
       - name: Install ours
         timeout-minutes: 1
         run: tar xzf dist/stremio-downloads-mac.tar.gz && bash stremio-downloads-mac/install-mac.sh
-      - name: Regular Stremio
-        timeout-minutes: 1
-        run: |
-          perl -e 'alarm 15; exec @ARGV' open -a Stremio || echo "open: $?"
-          sleep 12; pgrep -fl Stremio.app
-      - name: Ours
-        if: always()
+      - name: Open
         timeout-minutes: 2
         run: |
-          perl -e 'alarm 30; exec @ARGV' open "$HOME/Applications/Stremio + Downloads.app" || echo "open: $?"
-          sleep 30; pgrep -fl Stremio.app; pgrep -fl launch || true
-          pgrep -f -- "Stremio.app/Contents/MacOS/.*--webui-url=http://127.0.0.1:11471/"
-      - name: Ports and log
-        if: always()
-        timeout-minutes: 1
-        run: lsof -nP -iTCP -sTCP:LISTEN,ESTABLISHED | grep -iE 'node|stremio|webkit' || true; cat ~/Library/Logs/stremio-downloads.log
-      - name: Screen
-        if: always()
-        timeout-minutes: 1
-        run: perl -e 'alarm 20; exec @ARGV' screencapture -x ours.png
+          if [ ${{ matrix.mode }} = ours ]; then A="$HOME/Applications/Stremio + Downloads.app"; else A=/Applications/Stremio.app; fi
+          perl -e 'alarm 30; exec @ARGV' open "$A" || echo "open: $?"
+          sleep 30; pgrep -fl Stremio.app || echo "NOT RUNNING"
+          perl -e 'alarm 20; exec @ARGV' screencapture -x screen.png || true
+          lsof -nP -iTCP | grep -E '1147[0-9]' || true
+          for f in ~/Library/Logs/DiagnosticReports/Stremio*.ips; do [ -f "$f" ] && cp "$f" .; done; ls *.ips || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: "screens-${{ matrix.os }}", path: "*.png" }
+        with: { name: "screens-${{ matrix.os }}-${{ matrix.mode }}", path: "*.[pi][np][gs]" }
