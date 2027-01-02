@@ -45,6 +45,11 @@ export const installPackage = async (file) => {
         return;
     }
     await promisify(execFile)('tar', ['-xzf', file, '-C', dir]);
+    if (process.platform === 'darwin') {
+        // Detached: launchd ends everything in the service's own process group when the installer stops it.
+        spawn('/bin/bash', [path.join(dir, 'stremio-downloads-mac', 'install-mac.sh')], { detached: true, stdio: 'ignore' }).unref();
+        return;
+    }
     // A unit of its own: the installer stops this service, which also ends everything the service started.
     await promisify(execFile)('systemd-run', ['--user', '--collect', '--quiet', 'bash', path.join(dir, 'stremio-downloads-linux', 'install-linux.sh')]);
 };

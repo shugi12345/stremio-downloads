@@ -12,7 +12,7 @@ import createUpdates from './update.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 11471);
-const ROOT = path.resolve(process.env.DOWNLOADS_DIR ?? path.join(os.homedir(), 'Videos', 'Stremio'));
+const ROOT = path.resolve(process.env.DOWNLOADS_DIR ?? path.join(os.homedir(), process.platform === 'darwin' ? 'Movies' : 'Videos', 'Stremio'));
 const WEB = path.resolve(process.env.WEB_DIR ?? path.join(HERE, 'web'));
 const RETRY_MS = Number(process.env.RETRY_MS ?? 15000);
 const BACKOFF_MS = Number(process.env.BACKOFF_MS ?? 1000);
@@ -539,7 +539,7 @@ export const start = async (options = {}) => {
     trackLanguages = options.trackLanguages ?? null;
     updates = createUpdates({
         version: (await fsp.readFile(path.join(HERE, 'version.txt'), 'utf8')).trim(),
-        platform: { win32: 'windows', linux: 'linux' }[process.platform],
+        platform: { win32: 'windows', linux: 'linux', darwin: 'mac' }[process.platform],
         dir: path.join(HERE, 'update'),
         ...options.updates,
     });

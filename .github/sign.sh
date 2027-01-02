@@ -19,7 +19,7 @@ IFS=. read -r a b c <<< "$VERSION"
 python3 -I - <<'PY'
 import hashlib, json, os
 files = {}
-for platform, name in {'android': 'stremio-downloads-android.apk', 'linux': 'stremio-downloads-linux.tar.gz', 'windows': 'stremio-downloads-windows.zip'}.items():
+for platform, name in {'android': 'stremio-downloads-android.apk', 'linux': 'stremio-downloads-linux.tar.gz', 'mac': 'stremio-downloads-mac.tar.gz', 'windows': 'stremio-downloads-windows.zip'}.items():
     data = open(f'dist/{name}', 'rb').read()
     files[platform] = {'name': name, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
 json.dump({'version': os.environ['VERSION'], 'stremio': os.environ['STREMIO'], 'files': files}, open('dist/latest.json', 'w'), indent=1)

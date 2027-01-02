@@ -29,17 +29,34 @@ if [ ! -f ".tools/node-$V.exe" ]; then
     echo "$(curl -sf "https://nodejs.org/dist/$V/SHASUMS256.txt" | awk '$2 == "win-x64/node.exe" { print $1 }')  .tools/node.exe.tmp" | sha256sum -c --quiet
     mv .tools/node.exe.tmp ".tools/node-$V.exe"
 fi
+for A in arm64 x64; do
+    [ -f ".tools/node-$V-mac-$A" ] && continue
+    F=node-$V-darwin-$A
+    curl -sf -o .tools/node.tar.gz "https://nodejs.org/dist/$V/$F.tar.gz"
+    echo "$(curl -sf "https://nodejs.org/dist/$V/SHASUMS256.txt" | awk -v f="$F.tar.gz" '$2 == f { print $1 }')  .tools/node.tar.gz" | sha256sum -c --quiet
+    tar xzOf .tools/node.tar.gz "$F/bin/node" > .tools/node.mac.tmp
+    mv .tools/node.mac.tmp ".tools/node-$V-mac-$A"
+    rm .tools/node.tar.gz
+done
 
 rm -rf dist
-L=dist/stremio-downloads-linux W=dist/stremio-downloads-windows
-mkdir -p $L $W
+L=dist/stremio-downloads-linux W=dist/stremio-downloads-windows M=dist/stremio-downloads-mac
+mkdir -p $L $W $M
 cp .tools/node/bin/node install-linux.sh launch.sh icon.svg $L/
 cp ".tools/node-$V.exe" $W/node.exe
 cp install-windows.ps1 install-windows.cmd icon.ico $W/
-for d in $L $W; do cp server.mjs update.mjs version.txt $d/; cp -r ../stremio-web/build $d/web; done
+for A in arm64 x64; do cp ".tools/node-$V-mac-$A" $M/node-$A; done
+cp install-mac.sh launch-mac.sh icon.icns $M/
+for d in $L $W $M; do cp server.mjs update.mjs version.txt $d/; cp -r ../stremio-web/build $d/web; done
 # Windows has no executable bit, so set it here.
-(cd dist && P=stremio-downloads-linux && RUN="$P/node $P/install-linux.sh $P/launch.sh" && rm -f $P.tar &&
-    tar --owner=0 --group=0 --mode=u=rwX,go=rX $(printf -- '--exclude=%s ' $RUN) -cf $P.tar $P && tar --owner=0 --group=0 --mode=755 -rf $P.tar $RUN && gzip -f $P.tar)
+pack() { # package, its executable files...
+    local P=$1 RUN=() f; shift
+    for f in "$@"; do RUN+=("$P/$f"); done
+    (cd dist && tar --owner=0 --group=0 --mode=u=rwX,go=rX "${RUN[@]/#/--exclude=}" -cf $P.tar $P &&
+        tar --owner=0 --group=0 --mode=755 -rf $P.tar "${RUN[@]}" && gzip -f $P.tar)
+}
+pack stremio-downloads-linux node install-linux.sh launch.sh
+pack stremio-downloads-mac node-arm64 node-x64 install-mac.sh launch-mac.sh
 (cd dist && $PYTHON -m zipfile -c stremio-downloads-windows.zip stremio-downloads-windows)
 git -C ../stremio-web archive --prefix=stremio-web/ -o "$PWD/dist/stremio-web-source.tar.gz" local-downloads
 if [ -d .tools/sdk ]; then ./android/build.sh; fi
